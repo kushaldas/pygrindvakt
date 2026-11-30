@@ -153,6 +153,16 @@ version is what ``Cargo.lock`` pins).
    * - pygrindvakt
      - grindvakt
      - Notes
+   * - 0.7.0
+     - 0.13.0
+     - binds more of core 0.13: ``AuthorizedClaims`` and
+       ``Provider.authorization_redirect_with_authorized_claims`` (separate ID token and UserInfo
+       claims), ``Provider.signed_userinfo``, ``federation.verify_trust_marks``,
+       ``Provider.consume_request_id`` and the signed request object parameters on
+       ``rp.signed_request_object`` and ``rp.begin``. ``begin(request_object_key=...)`` now sends
+       the minimal query, ``authorization_url`` and ``begin`` refuse unsigned copies of signed
+       parameters and a second request object, and ``AuthCodePayload`` without
+       ``registration_digest`` warns.
    * - 0.6.0
      - 0.13.0
      - binds core 0.13 (Rust 1.89, jose-rs 0.13): authorization codes bound to the client
