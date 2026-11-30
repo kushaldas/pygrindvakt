@@ -7,6 +7,23 @@ needed to track the upstream `grindvakt` library and correct protocol or
 security handling. `pygrindvakt` is a thin PyO3 binding; most entries reflect
 adopting a change made in `grindvakt` / `jose-rs` and surfacing it to Python.
 
+## [0.7.1] - 2026-11-30
+
+### Security
+
+- `Cargo.lock`: `curve25519-dalek` 5.0.0 to 5.1.0, which fixes
+  RUSTSEC-2026-0620 (scalar multiplication arithmetic bug in the AVX-512
+  backend). The crate is a transitive dependency of `ed25519-dalek` and
+  `x25519-dalek`, through `grindvakt`, `jose-rs` and `kryptering`. No source
+  or API change. The 0.7.0 wheels were built with the vulnerable version, so
+  upgrade from 0.7.0.
+
+### Build and CI
+
+- `audit.yml` runs on every pull request, not only on pull requests that touch
+  the lock files. Advisories are published against a lock file that did not
+  change, so a path-filtered check stayed green until the next push to `main`.
+
 ## [0.7.0] - 2026-11-30
 
 ### Added

@@ -153,6 +153,10 @@ version is what ``Cargo.lock`` pins).
    * - pygrindvakt
      - grindvakt
      - Notes
+   * - 0.7.1
+     - 0.13.0
+     - dependency-only release: ``curve25519-dalek`` 5.1.0 (RUSTSEC-2026-0620); the audit
+       workflow runs on every pull request.
    * - 0.7.0
      - 0.13.0
      - binds more of core 0.13: ``AuthorizedClaims`` and
