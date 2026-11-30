@@ -634,7 +634,11 @@ ones). The safe path is ``begin(request_object_key=..., ...)``: it signs the
 generated state, nonce and PKCE challenge together with the optional
 ``claims``, ``prompt``, ``ui_locales``, ``acr_values``, ``max_age`` and
 ``sign_request``, and then sends only ``client_id``, ``response_type`` and
-``request`` in the query (plus any ``extra``). ``authorization_url`` and
+``request`` in the query (plus any ``extra``). The plain ``redirect_uri``,
+``scope``, ``state``, ``nonce`` and PKCE parameters are then not sent at all,
+so the OP must support request objects (``request_parameter_supported``,
+reading parameters from the request object); do not use these arguments with
+an OP that ignores ``request``. ``authorization_url`` and
 ``begin`` refuse ``extra`` entries named ``claims``, ``prompt``,
 ``ui_locales``, ``acr_values``, ``max_age`` or ``signRequest`` when a request
 object is attached (``ValueError``): put them in the signed object only. The

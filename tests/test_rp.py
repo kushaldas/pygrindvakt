@@ -4504,3 +4504,17 @@ def test_endpoint_without_object_still_accepts_extra_prompt(rpc):
     assert q["prompt"] == ["none"]
     q = parse_qs(urlsplit(rp.begin(p, rpc, extra={"prompt": "none"}).url).query)
     assert q["prompt"] == ["none"]
+
+
+def test_jar_only_key_error_not_blamed_on_endpoint_when_extra_holds_object(rpc, rp_key):
+    # Both the endpoint and extra hold a request object: the unsigned-copy
+    # check fires first and must not claim the object comes from the endpoint.
+    p = rp.ProviderInfo(ISSUER, f"{ISSUER}/authorize?request_uri=urn%3Aother", f"{ISSUER}/token")
+    jar = "a.b.c"
+    for call in (
+        lambda: rp.authorization_url(p, rpc, "s", "n", extra={"request": jar, "prompt": "login"}),
+        lambda: rp.begin(p, rpc, extra={"request": jar, "prompt": "login"}),
+    ):
+        with pytest.raises(ValueError, match="prompt") as ei:
+            call()
+        assert "comes from authorization_endpoint" not in str(ei.value)

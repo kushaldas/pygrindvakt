@@ -837,7 +837,9 @@ fn reject_unsigned_jar_copies(
     if !has_request_key && !extra_has_request_object(extra) && !endpoint_holds_object {
         return Ok(());
     }
-    reject_jar_only_keys(extra, endpoint_holds_object)
+    let lone_endpoint =
+        endpoint_holds_object && !has_request_key && !extra_has_request_object(extra);
+    reject_jar_only_keys(extra, lone_endpoint)
 }
 
 /// Names (original spelling) of the endpoint query's request objects
@@ -1064,9 +1066,9 @@ fn json_object_param(
 /// `client_id`, `response_type` and `request`. Parameters repeated outside the
 /// signed object can be read by an OP that prefers the unsigned copy, which
 /// then applies a weaker value (for example `max_age`, `acr_values`, `claims`,
-/// `prompt`, `ui_locales`, `signRequest`). `authorization_url` and `begin`
-/// currently still add the plain parameters to the query, so an OP must take
-/// them from the request object only. `sign_request` is attacker-influenced
+/// `prompt`, `ui_locales`, `signRequest`). Only `authorization_url`, and
+/// `begin` without JAR arguments, still send the plain parameters in the
+/// query, so an OP must take them from the request object only. `sign_request` is attacker-influenced
 /// data for an OP that renders it: the OP must cap its size.
 #[pyfunction]
 #[pyo3(signature = (provider, client, key, state, nonce, code_challenge = None, *, redirect_uri = None, claims = None, prompt = None, ui_locales = None, acr_values = None, max_age = None, sign_request = None))]
@@ -1123,7 +1125,7 @@ fn pair_name(pair: &str) -> String {
 /// come first in `url` and are kept verbatim. `begin` has already refused an
 /// endpoint query named like a JAR-only parameter (`reject_endpoint_jar_keys`),
 /// so a kept pair can never collide with a name signed into the request object.
-fn minimal_jar_query(url: &str, endpoint: &str) -> String {
+fn minimal_jar_query(url: &str, endpoint: &str) -> PyResult<String> {
     const SIGNED: &[&str] = &[
         "redirect_uri",
         "scope",
@@ -1133,7 +1135,7 @@ fn minimal_jar_query(url: &str, endpoint: &str) -> String {
         "code_challenge_method",
     ];
     let Some((base, query)) = url.split_once('?') else {
-        return url.to_string();
+        return Ok(url.to_string());
     };
     // Endpoint pairs are a prefix of the generated query: skip them.
     let own = endpoint.split_once('?').map_or("", |(_, q)| q);
@@ -1143,9 +1145,14 @@ fn minimal_jar_query(url: &str, endpoint: &str) -> String {
     } else if query == own || query.starts_with(&format!("{own}&")) {
         own.split('&').count()
     } else {
-        // Prefix assumption violated: fail safe. Trimming without knowing
-        // which pairs are the endpoint's own could drop operator parameters.
-        return url.to_string();
+        // Prefix assumption violated: fail closed. Trimming without knowing
+        // which pairs are the endpoint's own could drop operator parameters,
+        // and returning the full URL would send plain copies of signed
+        // parameters beside the request object.
+        return Err(config_err(
+            "the authorization URL could not be reduced to the minimal request-object \
+             query because core composed it unexpectedly",
+        ));
     };
     let kept: Vec<&str> = query
         .split('&')
@@ -1153,7 +1160,7 @@ fn minimal_jar_query(url: &str, endpoint: &str) -> String {
         .filter(|(i, pair)| *i < n_own || !SIGNED.contains(&pair_name(pair).as_str()))
         .map(|(_, pair)| pair)
         .collect();
-    format!("{base}?{}", kept.join("&"))
+    Ok(format!("{base}?{}", kept.join("&")))
 }
 
 /// Start an authorization-code flow in one call.
@@ -1178,6 +1185,10 @@ fn minimal_jar_query(url: &str, endpoint: &str) -> String {
 /// any `extra` entries and parameters already on the authorization endpoint.
 /// `redirect_uri`, `scope`, `state`, `nonce` and the PKCE challenge travel
 /// inside the signed object. Without them the query is unchanged.
+/// With any of them the plain `redirect_uri`, `scope`, `state`, `nonce` and
+/// PKCE parameters are NOT sent, so the OP must support request objects
+/// (`request_parameter_supported`, reading parameters from the request
+/// object). Do not use them with an OP that ignores `request`.
 /// With a request object attached, `extra` must not carry any of those
 /// parameters (or `signRequest`, `https://id.oidc.se/param/signRequest`):
 /// `ValueError`, since the unsigned copy could override the signed one.
@@ -1266,7 +1277,7 @@ fn begin<'py>(
     )
     .map_err(err)?;
     let url = if has_jar_params {
-        minimal_jar_query(&url, &provider.inner.authorization_endpoint)
+        minimal_jar_query(&url, &provider.inner.authorization_endpoint)?
     } else {
         url
     };

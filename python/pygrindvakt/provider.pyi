@@ -267,7 +267,10 @@ class Provider:
         are refused (nothing recorded). Reject request objects whose ``exp``
         exceeds that bound yourself as well. Pass the request object's own
         ``exp``, not ``exp`` plus clock-skew leeway: a request object valid
-        for exactly 900 s ahead plus leeway would be refused."""
+        for exactly 900 s ahead plus leeway would be refused. Do NOT clamp the
+        expiry (for example ``min(exp, now + 900)``) to get past the bound: a
+        clamped marker can expire while the request object is still valid,
+        re-opening replay. Reject long-lived request objects instead."""
     def authenticate_client(
         self,
         form: list[tuple[str, str]],

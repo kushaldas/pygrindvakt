@@ -337,6 +337,15 @@ Starting the flow
    would send two request objects (RFC 9101 section 3, RFC 9126 section 3)
    and raise :class:`ValueError`; so does more than one ``request`` /
    ``request_uri`` entry in ``extra`` (names trimmed and lowercased first).
+   When any of ``claims``, ``prompt``, ``ui_locales``, ``acr_values``,
+   ``max_age`` or ``sign_request`` is given, the plain ``redirect_uri``,
+   ``scope``, ``state``, ``nonce`` and PKCE parameters are NOT sent: they are
+   only in the signed request object. The OP must therefore support request
+   objects (``request_parameter_supported``, reading parameters from the
+   request object); do not use these arguments with an OP that ignores
+   ``request``. If the authorization URL cannot be reduced to the minimal
+   query, :class:`pygrindvakt.ConfigError` is raised.
+
    An ``authorization_endpoint`` query carrying ``request`` or
    ``request_uri`` is refused with :class:`pygrindvakt.ConfigError` when any
    of these objects is attached. A lone endpoint-held object is kept, but it
@@ -405,7 +414,9 @@ Starting the flow
    ``claims`` and ``sign_request`` must be dicts (``TypeError`` otherwise) and
    keep their JSON types. :func:`begin` takes the same arguments (with
    ``request_object_key``) and then also trims the query to the minimum;
-   prefer it over building the request object by hand.
+   prefer it over building the request object by hand. Only
+   :func:`authorization_url`, and :func:`begin` without these arguments, still
+   send the plain parameters in the query.
 
    .. warning::
 

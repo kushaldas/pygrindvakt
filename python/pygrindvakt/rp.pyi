@@ -285,7 +285,11 @@ def begin(
     parameters already on the authorization endpoint. ``redirect_uri``,
     ``scope``, ``state``, ``nonce`` and the PKCE challenge are then only in the
     signed object. Without them the query is unchanged (full plain query plus
-    ``request``).
+    ``request``). With any of them the plain ``redirect_uri``, ``scope``,
+    ``state``, ``nonce`` and PKCE parameters are NOT sent, so the OP must
+    support request objects (``request_parameter_supported``, reading
+    parameters from the request object); do not use them with an OP that
+    ignores ``request``.
 
     With a request object attached (``request_object_key``,
     ``request`` / ``request_uri`` in ``extra``, or ``request`` / ``request_uri``

@@ -315,7 +315,10 @@ Provider
       reject request objects whose ``exp`` exceeds that bound anyway. Pass
       the request object's own ``exp``, not ``exp`` plus clock-skew leeway: a
       request object valid for exactly 900 s ahead plus leeway would be
-      refused.
+      refused. Do NOT clamp the expiry (for example ``min(exp, now + 900)``)
+      to get past the bound: a clamped marker can expire while the request
+      object is still valid, re-opening replay. Reject long-lived request
+      objects instead.
 
       .. versionadded:: 0.7.0
 
