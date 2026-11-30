@@ -1,13 +1,9 @@
 name: audit
 on:
+  # No path filter on pull requests: advisories are published against a lock
+  # file that did not change, so a path-filtered check stays green until the
+  # next push to main (RUSTSEC-2026-0620 reached the 0.7.0 release that way).
   pull_request:
-    paths:
-      - 'Cargo.lock'
-      - 'Cargo.toml'
-      - '.cargo/audit.toml'
-      - 'uv.lock'
-      - 'pyproject.toml'
-      - '.github/workflows/audit.yml'
   push:
     branches: [main]
     paths:
