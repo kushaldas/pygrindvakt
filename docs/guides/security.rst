@@ -536,6 +536,9 @@ Endpoint query pairs that are not JAR-only names
    through unchecked: keep security-relevant values out of the endpoint URL.
    An endpoint query that carries ``request`` or ``request_uri`` is likewise
    refused with ``ConfigError`` when another request object is attached.
+   Library-controlled names (``nonce``, ``state``, ``scope`` and the other
+   generated parameters) are refused in ``extra`` and in the endpoint query in
+   any case or whitespace variant (``NONCE``, `` state``), request object or not.
 
 Python protocol adapters
    A ``ClientStore``, ``TokenUseStore``, ``ReplayStore`` or ``HttpClient``

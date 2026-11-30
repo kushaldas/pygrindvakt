@@ -220,6 +220,10 @@ def signed_request_object(
     ``request_object_key``) (``ValueError``). More than one ``request`` /
     ``request_uri`` entry in ``extra`` is refused too, counting names
     case-insensitively with whitespace trimmed (``request`` plus ``Request``).
+    Library-controlled names (``response_type``, ``client_id``, ``redirect_uri``,
+    ``scope``, ``state``, ``nonce``, ``code_challenge``, ``code_challenge_method``)
+    are refused in ``extra`` in any case or whitespace variant (``BadRequestError``)
+    and in the endpoint query (``ConfigError``), with or without a request object.
     An endpoint query pair named like one of those parameters, or named
     ``request`` / ``request_uri``, is refused with ``ConfigError`` when a
     request object is attached (a second object); other
@@ -291,7 +295,10 @@ def begin(
     may fold names too; the error echoes your spelling) and covers only the parameters this binding
     signs: ``claims_locales``, ``login_hint``, ``id_token_hint`` and
     ``display`` are not checked, so keep them out of the unsigned query
-    yourself if you signed them. A provider ``authorization_endpoint`` whose
+    yourself if you signed them. Library-controlled names (``nonce``,
+    ``state``, ``scope`` ...) are refused in ``extra`` and in the endpoint
+    query in any case or whitespace variant, with or without a request
+    object. A provider ``authorization_endpoint`` whose
     own query carries one of those names is refused with ``ConfigError`` in
     the same situation (it would re-send an unsigned copy); move them into the
     signed object. Other endpoint query pairs are kept and are the caller's

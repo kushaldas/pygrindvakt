@@ -719,6 +719,65 @@ fn norm_key(k: &str) -> String {
     k.trim().to_ascii_lowercase()
 }
 
+/// Parameters the library generates itself (and signs into a request object).
+/// Mirrors core's `RESERVED` list in `validate_authorization_extras` and
+/// `validate_authorization_endpoint_query`, which compare literally; the
+/// binding compares via `norm_key` so folded spellings are refused too.
+const LIBRARY_CONTROLLED_KEYS: &[&str] = &[
+    "response_type",
+    "client_id",
+    "redirect_uri",
+    "scope",
+    "state",
+    "nonce",
+    "code_challenge",
+    "code_challenge_method",
+];
+
+/// Refuse `extra` names that fold to a library-controlled parameter (any case,
+/// surrounding whitespace). Core refuses only the exact spelling, so
+/// `NONCE` would otherwise sit unsigned beside the generated nonce. Same
+/// family (`BadRequestError`) and wording as core's literal check.
+fn reject_library_controlled_extras(extra: &[(String, String)]) -> PyResult<()> {
+    for (k, _) in extra {
+        if LIBRARY_CONTROLLED_KEYS.contains(&norm_key(k).as_str()) {
+            return Err(crate::errors::bad_request_err(format!(
+                "authorization extra parameter {k:?} is library-controlled"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Endpoint-query counterpart of `reject_library_controlled_extras`: a
+/// case/whitespace variant of a library-controlled name in the provider's
+/// `authorization_endpoint` query (core refuses only literal spellings).
+fn reject_endpoint_library_keys(endpoint: &str) -> PyResult<()> {
+    let Some((_, query)) = endpoint.split_once('?') else {
+        return Ok(());
+    };
+    let query = query.split('#').next().unwrap_or("");
+    let mut bad: Vec<String> = Vec::new();
+    for (k, _) in url::form_urlencoded::parse(query.as_bytes()) {
+        if LIBRARY_CONTROLLED_KEYS.contains(&norm_key(&k).as_str())
+            && !bad.iter().any(|b| b == k.as_ref())
+        {
+            bad.push(k.into_owned());
+        }
+    }
+    if bad.is_empty() {
+        return Ok(());
+    }
+    Err(config_err(format!(
+        "authorization_endpoint query parameter {} is library-controlled \
+         (names are matched case-insensitively, ignoring surrounding whitespace)",
+        bad.iter()
+            .map(|b| format!("{b:?}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )))
+}
+
 /// Keys (lowercase; compare via `norm_key`) that, when sent in the query next
 /// to a request object, would give an OP an unsigned (weaker) copy of a
 /// parameter the signed object carries.
@@ -898,6 +957,8 @@ fn authorization_url(
 ) -> PyResult<String> {
     let client = effective_client(client, redirect_uri)?;
     let extra = extra_params(extra)?;
+    reject_library_controlled_extras(&extra)?;
+    reject_endpoint_library_keys(&provider.inner.authorization_endpoint)?;
     reject_unsigned_jar_copies(&extra, false)?;
     if extra_has_request_object(&extra) {
         reject_endpoint_jar_keys(&provider.inner.authorization_endpoint)?;
@@ -995,6 +1056,15 @@ fn signed_request_object(
     .map_err(err)
 }
 
+/// Normalized, percent-decoded name of a raw `name=value` query pair.
+fn pair_name(pair: &str) -> String {
+    let name = pair.split('=').next().unwrap_or("");
+    let decoded = url::form_urlencoded::parse(name.as_bytes())
+        .next()
+        .map_or_else(|| name.to_string(), |(k, _)| k.into_owned());
+    norm_key(&decoded)
+}
+
 /// Drop the parameters that live inside the signed request object from an
 /// authorization URL (RFC 9101 section 3), keeping everything else verbatim.
 ///
@@ -1029,7 +1099,7 @@ fn minimal_jar_query(url: &str, endpoint: &str) -> String {
     let kept: Vec<&str> = query
         .split('&')
         .enumerate()
-        .filter(|(i, pair)| *i < n_own || !SIGNED.contains(&pair.split('=').next().unwrap_or("")))
+        .filter(|(i, pair)| *i < n_own || !SIGNED.contains(&pair_name(pair).as_str()))
         .map(|(_, pair)| pair)
         .collect();
     format!("{base}?{}", kept.join("&"))
@@ -1107,6 +1177,8 @@ fn begin<'py>(
         return Err(config_err("public clients must use S256 PKCE"));
     }
     let mut extra = extra_params(extra)?;
+    reject_library_controlled_extras(&extra)?;
+    reject_endpoint_library_keys(&provider.inner.authorization_endpoint)?;
     reject_unsigned_jar_copies(&extra, request_object_key.is_some())?;
     if request_object_key.is_some() || extra_has_request_object(&extra) {
         reject_endpoint_jar_keys(&provider.inner.authorization_endpoint)?;

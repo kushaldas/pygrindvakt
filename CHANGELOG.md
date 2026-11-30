@@ -56,7 +56,10 @@ adopting a change made in `grindvakt` / `jose-rs` and surfacing it to Python.
   `request_uri`, or an endpoint query holding signed-parameter names. Move the
   parameter into `signed_request_object(...)` or use
   `begin(request_object_key=..., acr_values=...)`. Guard matching is
-  case-insensitive and trims whitespace in names.
+  case-insensitive and trims whitespace in names. The library-controlled names
+  (`response_type`, `client_id`, `redirect_uri`, `scope`, `state`, `nonce`,
+  `code_challenge`, `code_challenge_method`) are refused in `extra` in any
+  case or whitespace variant (`extra={"Nonce": ...}` worked in 0.6.0).
 
 ### Security
 
@@ -76,7 +79,12 @@ adopting a change made in `grindvakt` / `jose-rs` and surfacing it to Python.
   request object is attached, since the endpoint pair would re-send an
   unsigned copy of a signed parameter, or carries `request` / `request_uri`
   while another request object is attached (`request_object_key` or `extra`);
-  other endpoint pairs are kept as is.
+  other endpoint pairs are kept as is. With or without a request object, both
+  also refuse a case or whitespace variant of a library-controlled name
+  (`NONCE`, ` state`) in `extra` (`BadRequestError`, like core's literal
+  check) and in the endpoint query (`ConfigError`); core compares those names
+  literally, so an OP that folds names could otherwise consume an unsigned
+  duplicate of the generated parameter.
 
 - Trust marks can now be verified. Pass the keys of the trust mark issuer
   (the trust anchor only if it issues the mark itself). `exp` is optional in

@@ -4358,3 +4358,79 @@ def test_endpoint_with_request_uri_accepted_without_other_object(rpc):
     p = rp.ProviderInfo(ISSUER, f"{ISSUER}/authorize?request_uri=urn:other", f"{ISSUER}/token")
     assert parse_qs(urlsplit(rp.begin(p, rpc).url).query)["request_uri"] == ["urn:other"]
     assert parse_qs(urlsplit(rp.authorization_url(p, rpc, "s", "n")).query)["request_uri"] == ["urn:other"]
+
+
+# --- library-controlled names in any case / whitespace variant ------------------
+
+_LIB_NAMES = [
+    "response_type",
+    "client_id",
+    "redirect_uri",
+    "scope",
+    "state",
+    "nonce",
+    "code_challenge",
+    "code_challenge_method",
+]
+
+
+def _spellings(name):
+    return [
+        name,
+        name.upper(),
+        name.capitalize(),
+        f" {name}",
+        f"{name} ",
+        f" {name.upper()}\t",
+        name[:2].upper() + name[2:],
+    ]
+
+
+_LIB_VARIANTS = [(n, v) for n in _LIB_NAMES for v in _spellings(n)]
+
+
+@pytest.mark.parametrize(("name", "variant"), _LIB_VARIANTS)
+@pytest.mark.parametrize("with_key", [False, True])
+def test_begin_extra_library_controlled_variant_refused(prov, rpc, rp_key, name, variant, with_key):
+    kw = {"request_object_key": rp_key, "prompt": "login"} if with_key else {}
+    with pytest.raises(BadRequestError, match="library-controlled") as ei:
+        rp.begin(prov, rpc, extra={variant: "chosen"}, **kw)
+    assert json.dumps(variant) in str(ei.value)
+
+
+@pytest.mark.parametrize(("name", "variant"), _LIB_VARIANTS)
+@pytest.mark.parametrize("with_object", [False, True])
+def test_authorization_url_extra_library_controlled_variant_refused(prov, rpc, name, variant, with_object):
+    extra = {variant: "chosen"}
+    if with_object:
+        extra["request"] = "jar"
+    with pytest.raises(BadRequestError, match="library-controlled") as ei:
+        rp.authorization_url(prov, rpc, "s", "n", extra=extra)
+    assert json.dumps(variant) in str(ei.value)
+
+
+@pytest.mark.parametrize("query", ["NONCE=x", "Scope=x", "%20state=x", "client_id%20=x", "Code_Challenge=x"])
+@pytest.mark.parametrize("with_object", [False, True])
+def test_endpoint_library_controlled_variant_refused(rpc, rp_key, query, with_object):
+    p = rp.ProviderInfo(ISSUER, f"{ISSUER}/authorize?{query}", f"{ISSUER}/token")
+    with pytest.raises(ConfigError, match="library-controlled"):
+        if with_object:
+            rp.begin(p, rpc, request_object_key=rp_key, prompt="login")
+        else:
+            rp.begin(p, rpc)
+    with pytest.raises(ConfigError, match="library-controlled"):
+        rp.authorization_url(p, rpc, "s", "n", extra={"request": "jar"} if with_object else None)
+
+
+def test_endpoint_unrelated_pairs_unaffected(rpc, rp_key):
+    p = rp.ProviderInfo(ISSUER, f"{ISSUER}/authorize?foo=1", f"{ISSUER}/token")
+    assert parse_qs(urlsplit(rp.begin(p, rpc).url).query)["foo"] == ["1"]
+    assert "foo=1" in rp.begin(p, rpc, request_object_key=rp_key, prompt="login").url
+
+
+def test_harmless_extra_keys_still_accepted(prov, rpc, rp_key):
+    extra = {"login_hint": "a", "display": "page"}
+    q = parse_qs(urlsplit(rp.begin(prov, rpc, extra=extra).url).query)
+    assert q["login_hint"] == ["a"] and q["display"] == ["page"]
+    q = parse_qs(urlsplit(rp.begin(prov, rpc, extra=extra, request_object_key=rp_key, prompt="login").url).query)
+    assert q["login_hint"] == ["a"]

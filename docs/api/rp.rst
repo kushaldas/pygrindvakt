@@ -281,6 +281,10 @@ Starting the flow
    same way whenever another request object is attached
    (``request_object_key``, or ``request`` / ``request_uri`` in ``extra``).
    Other endpoint query pairs are not checked and stay the caller's responsibility.
+   Independently of a request object, the library-controlled names ``response_type``, ``client_id``, ``redirect_uri``, ``scope``, ``state``, ``nonce``, ``code_challenge`` and ``code_challenge_method`` are refused in any case or whitespace variant
+   (``NONCE``, `` state``): in ``extra`` with :class:`pygrindvakt.BadRequestError`
+   (core already refuses the exact spelling the same way), in the endpoint
+   query with :class:`pygrindvakt.ConfigError`. Errors echo the original spelling.
    Matching is case-insensitive and ignores surrounding whitespace in
    names (``Request``, ``request_uri `` and ``MAX_AGE`` count; errors echo
    the original spelling), and covers only the parameters this
