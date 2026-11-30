@@ -280,6 +280,12 @@ Starting the flow
    query carrying ``request`` or ``request_uri`` (any case) is refused the
    same way whenever another request object is attached
    (``request_object_key``, or ``request`` / ``request_uri`` in ``extra``).
+   A request object may also be held in the ``authorization_endpoint`` query
+   (``?request_uri=...`` or ``?request=...``, any case): it counts as attached,
+   so the signed-parameter names above are refused in ``extra``
+   (:class:`ValueError`, naming that the object comes from the endpoint) and in
+   the endpoint query itself (:class:`pygrindvakt.ConfigError`). More than one
+   endpoint-held object is a :class:`ValueError`.
    Other endpoint query pairs are not checked and stay the caller's responsibility.
    Independently of a request object, the library-controlled names ``response_type``, ``client_id``, ``redirect_uri``, ``scope``, ``state``, ``nonce``, ``code_challenge`` and ``code_challenge_method`` are refused in any case or whitespace variant
    (``NONCE``, `` state``): in ``extra`` with :class:`pygrindvakt.BadRequestError`
@@ -333,7 +339,11 @@ Starting the flow
    ``request_uri`` entry in ``extra`` (names trimmed and lowercased first).
    An ``authorization_endpoint`` query carrying ``request`` or
    ``request_uri`` is refused with :class:`pygrindvakt.ConfigError` when any
-   of these objects is attached.
+   of these objects is attached. A lone endpoint-held object is kept, but it
+   counts as attached: the signed-parameter names below are refused in
+   ``extra`` (:class:`ValueError`) and in the endpoint query
+   (:class:`pygrindvakt.ConfigError`); the same check as
+   :func:`authorization_url`.
 
    With a request object attached (``request_object_key``, or ``request`` /
    ``request_uri`` in ``extra``), ``extra`` must not contain ``claims``,

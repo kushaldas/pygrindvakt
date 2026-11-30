@@ -4434,3 +4434,73 @@ def test_harmless_extra_keys_still_accepted(prov, rpc, rp_key):
     assert q["login_hint"] == ["a"] and q["display"] == ["page"]
     q = parse_qs(urlsplit(rp.begin(prov, rpc, extra=extra, request_object_key=rp_key, prompt="login").url).query)
     assert q["login_hint"] == ["a"]
+
+
+def _ep(query):
+    return rp.ProviderInfo(ISSUER, f"{ISSUER}/authorize?{query}", f"{ISSUER}/token")
+
+
+@pytest.mark.parametrize(
+    "query", ["request_uri=urn:jar", "Request_URI=urn:jar", "request=a.b.c", "%20request_uri%20=urn%3Ajar"]
+)
+def test_endpoint_held_object_refuses_unsigned_prompt_in_extra(rpc, query):
+    p = _ep(query)
+    with pytest.raises(ValueError, match="authorization_endpoint"):
+        rp.authorization_url(p, rpc, "s", "n", extra={"prompt": "none"})
+    with pytest.raises(ValueError, match="authorization_endpoint"):
+        rp.begin(p, rpc, extra={"prompt": "none"})
+
+
+@pytest.mark.parametrize("key", _JAR_KEYS)
+@pytest.mark.parametrize("variant", [str, str.upper, lambda k: f" {k} ", lambda k: k.title()])
+@pytest.mark.parametrize("query", ["request_uri=urn:jar", "Request_URI=urn:jar", "request=a.b.c"])
+def test_endpoint_held_object_refuses_jar_only_extra_variants(rpc, key, variant, query):
+    p = _ep(query)
+    with pytest.raises(ValueError, match="authorization_endpoint"):
+        rp.authorization_url(p, rpc, "s", "n", extra={variant(key): "x"})
+    with pytest.raises(ValueError, match="authorization_endpoint"):
+        rp.begin(p, rpc, extra={variant(key): "x"})
+
+
+@pytest.mark.parametrize(
+    "query", ["request_uri=urn:jar&acr_values=x", "request=a.b.c&prompt=none", "Request_URI=urn:jar&MAX_AGE=1"]
+)
+def test_endpoint_held_object_with_jar_key_in_endpoint_refused(rpc, query):
+    p = _ep(query)
+    with pytest.raises(ConfigError, match="authorization_endpoint"):
+        rp.authorization_url(p, rpc, "s", "n")
+    with pytest.raises(ConfigError, match="authorization_endpoint"):
+        rp.begin(p, rpc)
+
+
+def test_endpoint_held_object_with_harmless_extra_accepted(rpc):
+    p = _ep("request_uri=urn:jar")
+    extra = {"login_hint": "a"}
+    q = parse_qs(urlsplit(rp.authorization_url(p, rpc, "s", "n", extra=extra)).query)
+    assert q["request_uri"] == ["urn:jar"] and q["login_hint"] == ["a"]
+    q = parse_qs(urlsplit(rp.begin(p, rpc, extra=extra).url).query)
+    assert q["request_uri"] == ["urn:jar"] and q["login_hint"] == ["a"]
+
+
+def test_endpoint_held_object_with_request_object_key_refused(rpc, rp_key):
+    p = _ep("request_uri=urn:jar")
+    with pytest.raises(ConfigError, match="authorization_endpoint"):
+        rp.begin(p, rpc, request_object_key=rp_key)
+    with pytest.raises(ConfigError, match="authorization_endpoint"):
+        rp.begin(p, rpc, request_object_key=rp_key, prompt="login")
+
+
+def test_endpoint_repeated_held_objects_refused(rpc):
+    p = _ep("request_uri=urn:a&Request=b")
+    with pytest.raises(ValueError, match="more than one request object"):
+        rp.authorization_url(p, rpc, "s", "n")
+    with pytest.raises(ValueError, match="more than one request object"):
+        rp.begin(p, rpc)
+
+
+def test_endpoint_without_object_still_accepts_extra_prompt(rpc):
+    p = _ep("tenant=a")
+    q = parse_qs(urlsplit(rp.authorization_url(p, rpc, "s", "n", extra={"prompt": "none"})).query)
+    assert q["prompt"] == ["none"]
+    q = parse_qs(urlsplit(rp.begin(p, rpc, extra={"prompt": "none"}).url).query)
+    assert q["prompt"] == ["none"]

@@ -802,7 +802,11 @@ fn extra_has_request_object(extra: &[(String, String)]) -> bool {
 /// RFC 9101 section 3 / RFC 9126 section 3: at most one request object per
 /// request, and no unsigned copies of signed parameters next to it.
 /// `has_request_key` is true when `begin` signs one from `request_object_key`.
-fn reject_unsigned_jar_copies(extra: &[(String, String)], has_request_key: bool) -> PyResult<()> {
+fn reject_unsigned_jar_copies(
+    extra: &[(String, String)],
+    has_request_key: bool,
+    endpoint_holds_object: bool,
+) -> PyResult<()> {
     let has_request = extra.iter().any(|(k, _)| norm_key(k) == "request");
     let has_request_uri = extra.iter().any(|(k, _)| norm_key(k) == "request_uri");
     if has_request_key && (has_request || has_request_uri) {
@@ -830,16 +834,61 @@ fn reject_unsigned_jar_copies(extra: &[(String, String)], has_request_key: bool)
             objects.join(", ")
         )));
     }
-    if !has_request_key && !extra_has_request_object(extra) {
+    if !has_request_key && !extra_has_request_object(extra) && !endpoint_holds_object {
         return Ok(());
     }
-    reject_jar_only_keys(extra)
+    reject_jar_only_keys(extra, endpoint_holds_object)
+}
+
+/// Names (original spelling) of the endpoint query's request objects
+/// (`request` / `request_uri`, normalized, percent-decoded).
+fn endpoint_request_objects(endpoint: &str) -> Vec<String> {
+    let Some((_, query)) = endpoint.split_once('?') else {
+        return Vec::new();
+    };
+    let query = query.split('#').next().unwrap_or("");
+    url::form_urlencoded::parse(query.as_bytes())
+        .filter(|(k, _)| matches!(norm_key(k).as_str(), "request" | "request_uri"))
+        .map(|(k, _)| k.into_owned())
+        .collect()
+}
+
+/// Single source of truth for "a request object is attached", shared by
+/// `authorization_url` and `begin`. A request object is attached when
+/// `request_object_key` is set (begin), `extra` carries request/request_uri,
+/// or the authorization_endpoint query holds one. Refuses unsigned copies of
+/// signed parameters in `extra` and in the endpoint query, and conflicting or
+/// repeated objects.
+fn guard_request_object(
+    extra: &[(String, String)],
+    has_request_key: bool,
+    endpoint: &str,
+) -> PyResult<()> {
+    let endpoint_objs = endpoint_request_objects(endpoint);
+    let lone_endpoint = !has_request_key && !extra_has_request_object(extra);
+    if lone_endpoint && endpoint_objs.len() > 1 {
+        return Err(PyValueError::new_err(format!(
+            "authorization_endpoint query must not carry more than one request \
+             object ({}): an OP may fold names and see two (RFC 9101 section 3)",
+            endpoint_objs.join(", ")
+        )));
+    }
+    reject_unsigned_jar_copies(extra, has_request_key, !endpoint_objs.is_empty())?;
+    if has_request_key || extra_has_request_object(extra) || !endpoint_objs.is_empty() {
+        reject_endpoint_jar_keys(endpoint, !lone_endpoint)?;
+    }
+    Ok(())
 }
 
 /// Fail closed when the provider's own authorization endpoint query carries a
 /// JAR-only name and a request object is attached: the pair would re-inject an
 /// unsigned copy of a signed parameter (RFC 9101 section 3).
-fn reject_endpoint_jar_keys(endpoint: &str) -> PyResult<()> {
+///
+/// `other_object_attached` is true when a request object comes from somewhere
+/// other than the endpoint (so any endpoint request/request_uri is a second
+/// object). A lone endpoint-held object is kept; only its JAR-only siblings
+/// are refused.
+fn reject_endpoint_jar_keys(endpoint: &str, other_object_attached: bool) -> PyResult<()> {
     let Some((_, query)) = endpoint.split_once('?') else {
         return Ok(());
     };
@@ -856,7 +905,7 @@ fn reject_endpoint_jar_keys(endpoint: &str) -> PyResult<()> {
             bad.push(k.into_owned());
         }
     }
-    if !objs.is_empty() {
+    if other_object_attached && !objs.is_empty() {
         return Err(config_err(format!(
             "authorization_endpoint query must not carry {} when another request \
              object is attached: the OP would receive two request objects. Remove \
@@ -869,14 +918,14 @@ fn reject_endpoint_jar_keys(endpoint: &str) -> PyResult<()> {
     }
     Err(config_err(format!(
         "authorization_endpoint query must not carry {} when a request object \
-         is used: it would send an unsigned copy of a signed parameter. Move \
+         is used (the endpoint may itself hold it): it would send an unsigned copy of a signed parameter. Move \
          them into the signed request object and remove them from \
          authorization_endpoint (RFC 9101 section 3)",
         bad.join(", ")
     )))
 }
 
-fn reject_jar_only_keys(extra: &[(String, String)]) -> PyResult<()> {
+fn reject_jar_only_keys(extra: &[(String, String)], from_endpoint: bool) -> PyResult<()> {
     let mut bad: Vec<&str> = Vec::new();
     for (k, _) in extra {
         if JAR_ONLY_KEYS.contains(&norm_key(k).as_str()) && !bad.contains(&k.as_str()) {
@@ -886,8 +935,13 @@ fn reject_jar_only_keys(extra: &[(String, String)]) -> PyResult<()> {
     if bad.is_empty() {
         return Ok(());
     }
+    let source = if from_endpoint {
+        " (the request object comes from authorization_endpoint)"
+    } else {
+        ""
+    };
     Err(PyValueError::new_err(format!(
-        "extra must not carry {} when a request object is attached: an OP may \
+        "extra must not carry {} when a request object is attached{source}: an OP may \
          apply the unsigned query copy instead of the signed one. Put these in \
          the signed request object only (RFC 9101 section 3)",
         bad.join(", ")
@@ -959,10 +1013,7 @@ fn authorization_url(
     let extra = extra_params(extra)?;
     reject_library_controlled_extras(&extra)?;
     reject_endpoint_library_keys(&provider.inner.authorization_endpoint)?;
-    reject_unsigned_jar_copies(&extra, false)?;
-    if extra_has_request_object(&extra) {
-        reject_endpoint_jar_keys(&provider.inner.authorization_endpoint)?;
-    }
+    guard_request_object(&extra, false, &provider.inner.authorization_endpoint)?;
     let extra_refs: Vec<(&str, &str)> = extra
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
@@ -1179,10 +1230,11 @@ fn begin<'py>(
     let mut extra = extra_params(extra)?;
     reject_library_controlled_extras(&extra)?;
     reject_endpoint_library_keys(&provider.inner.authorization_endpoint)?;
-    reject_unsigned_jar_copies(&extra, request_object_key.is_some())?;
-    if request_object_key.is_some() || extra_has_request_object(&extra) {
-        reject_endpoint_jar_keys(&provider.inner.authorization_endpoint)?;
-    }
+    guard_request_object(
+        &extra,
+        request_object_key.is_some(),
+        &provider.inner.authorization_endpoint,
+    )?;
     let state = grindvakt::util::random_token(32);
     let nonce = grindvakt::util::random_token(32);
     let verifier = pkce.then(|| grindvakt::util::random_token(48));

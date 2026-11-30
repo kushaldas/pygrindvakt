@@ -535,7 +535,10 @@ Endpoint query pairs that are not JAR-only names
    pair (``claims_locales``, ``login_hint``, a tenant selector) is passed
    through unchecked: keep security-relevant values out of the endpoint URL.
    An endpoint query that carries ``request`` or ``request_uri`` is likewise
-   refused with ``ConfigError`` when another request object is attached.
+   refused with ``ConfigError`` when another request object is attached. A lone
+   endpoint-held object counts as attached too: ``extra`` with ``prompt``,
+   ``max_age`` and the other signed names raises ``ValueError``, and the same
+   names in that endpoint query raise ``ConfigError``.
    Library-controlled names (``nonce``, ``state``, ``scope`` and the other
    generated parameters) are refused in ``extra`` and in the endpoint query in
    any case or whitespace variant (``NONCE``, `` state``), request object or not.

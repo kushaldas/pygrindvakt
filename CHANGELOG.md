@@ -53,7 +53,9 @@ adopting a change made in `grindvakt` / `jose-rs` and surfacing it to Python.
 - `rp.authorization_url` and `rp.begin` now raise `ValueError` (`ConfigError`
   for endpoint query collisions) for call shapes that worked in 0.6.0, for
   example `extra={"request": jar, "acr_values": ...}`, `request` together with
-  `request_uri`, or an endpoint query holding signed-parameter names. Move the
+  `request_uri`, an endpoint query holding signed-parameter names, or an
+  `authorization_endpoint` that already holds `request_uri` (or `request`)
+  plus `extra` such as `prompt` / `max_age` / `acr_values`. Move the
   parameter into `signed_request_object(...)` or use
   `begin(request_object_key=..., acr_values=...)`. Guard matching is
   case-insensitive and trims whitespace in names. The library-controlled names
@@ -79,7 +81,12 @@ adopting a change made in `grindvakt` / `jose-rs` and surfacing it to Python.
   request object is attached, since the endpoint pair would re-send an
   unsigned copy of a signed parameter, or carries `request` / `request_uri`
   while another request object is attached (`request_object_key` or `extra`);
-  other endpoint pairs are kept as is. With or without a request object, both
+  other endpoint pairs are kept as is. A request object held in the
+  `authorization_endpoint` query (`?request_uri=...` or `?request=...`) counts
+  as attached: `extra` then raises `ValueError` for the same signed-parameter
+  names, and the endpoint itself raises `ConfigError` for them, so an unsigned
+  `prompt` can no longer ride beside an endpoint-held request object. More than
+  one endpoint-held object raises `ValueError`. With or without a request object, both
   also refuse a case or whitespace variant of a library-controlled name
   (`NONCE`, ` state`) in `extra` (`BadRequestError`, like core's literal
   check) and in the endpoint query (`ConfigError`); core compares those names

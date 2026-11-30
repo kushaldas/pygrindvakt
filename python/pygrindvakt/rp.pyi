@@ -226,8 +226,10 @@ def signed_request_object(
     and in the endpoint query (``ConfigError``), with or without a request object.
     An endpoint query pair named like one of those parameters, or named
     ``request`` / ``request_uri``, is refused with ``ConfigError`` when a
-    request object is attached (a second object); other
-    endpoint pairs are not checked. ``begin`` with
+    request object is attached (a second object). A request object held in
+    the endpoint query itself counts as attached: signed-parameter names are
+    then refused in ``extra`` (``ValueError``) and in the endpoint query
+    (``ConfigError``). Other endpoint pairs are not checked. ``begin`` with
     these arguments and ``request_object_key`` sends the minimal query.
     ``sign_request`` is attacker-influenced data for an OP that renders it; the
     OP must cap its size.
@@ -285,8 +287,9 @@ def begin(
     signed object. Without them the query is unchanged (full plain query plus
     ``request``).
 
-    With a request object attached (``request_object_key``, or
-    ``request`` / ``request_uri`` in ``extra``), ``extra`` must not contain
+    With a request object attached (``request_object_key``,
+    ``request`` / ``request_uri`` in ``extra``, or ``request`` / ``request_uri``
+    in the ``authorization_endpoint`` query), ``extra`` must not contain
     ``claims``, ``prompt``, ``ui_locales``, ``acr_values``, ``max_age``,
     ``signRequest`` or ``https://id.oidc.se/param/signRequest``:
     ``ValueError`` naming the keys, because an OP could apply the unsigned
