@@ -325,25 +325,28 @@ Starting the flow
    or ``sign_request``, ``OverflowError`` for a negative ``max_age``) and
    need ``request_object_key`` (``ValueError`` otherwise). They are signed
    into the request object only, together with the generated ``state``,
-   ``nonce`` and PKCE challenge. When any is given, the query is reduced to the
-   RFC 9101 section 3 minimum: ``client_id``, ``response_type`` and
-   ``request``, plus any ``extra`` entries and parameters already on the
-   authorization endpoint (``redirect_uri``, ``scope``, ``state``, ``nonce``
-   and the challenge move into the signed object). Without these arguments the
-   query is unchanged. This is the safe one-call path.
+   ``nonce`` and PKCE challenge. Whenever ``request_object_key`` is given
+   (with or without these arguments), the query is reduced to the RFC 9101
+   section 3 minimum: ``client_id``, ``response_type`` and ``request``, plus
+   any ``extra`` entries and parameters already on the authorization endpoint
+   (``redirect_uri``, ``scope``, ``state``, ``nonce`` and the challenge move
+   into the signed object). Without ``request_object_key`` the query is
+   unchanged. This is the safe one-call path.
 
    ``extra`` must not carry ``request`` or ``request_uri`` together with
    ``request_object_key``, nor both ``request`` and ``request_uri``: these
    would send two request objects (RFC 9101 section 3, RFC 9126 section 3)
    and raise :class:`ValueError`; so does more than one ``request`` /
    ``request_uri`` entry in ``extra`` (names trimmed and lowercased first).
-   When any of ``claims``, ``prompt``, ``ui_locales``, ``acr_values``,
-   ``max_age`` or ``sign_request`` is given, the plain ``redirect_uri``,
-   ``scope``, ``state``, ``nonce`` and PKCE parameters are NOT sent: they are
-   only in the signed request object. The OP must therefore support request
-   objects (``request_parameter_supported``, reading parameters from the
-   request object); do not use these arguments with an OP that ignores
-   ``request``. If the authorization URL cannot be reduced to the minimal
+   With ``request_object_key`` (alone or with any of ``claims``, ``prompt``,
+   ``ui_locales``, ``acr_values``, ``max_age`` or ``sign_request``), the plain
+   ``redirect_uri``, ``scope``, ``state``, ``nonce`` and PKCE parameters are
+   NOT sent: they are only in the signed request object. The OP must
+   therefore support request objects (``request_parameter_supported``,
+   reading parameters from the request object); do not use
+   ``request_object_key`` with an OP that ignores ``request``. For the
+   full-query shape use :func:`authorization_url` with
+   ``extra={"request": jar}``. If the authorization URL cannot be reduced to the minimal
    query, :class:`pygrindvakt.ConfigError` is raised.
 
    An ``authorization_endpoint`` query carrying ``request`` or
@@ -413,10 +416,10 @@ Starting the flow
    requests) are placed inside the signed payload and omitted when ``None``.
    ``claims`` and ``sign_request`` must be dicts (``TypeError`` otherwise) and
    keep their JSON types. :func:`begin` takes the same arguments (with
-   ``request_object_key``) and then also trims the query to the minimum;
-   prefer it over building the request object by hand. Only
-   :func:`authorization_url`, and :func:`begin` without these arguments, still
-   send the plain parameters in the query.
+   ``request_object_key``) and trims the query to the minimum (as it does for
+   ``request_object_key`` alone); prefer it over building the request object
+   by hand. Only :func:`authorization_url`, and :func:`begin` without
+   ``request_object_key``, still send the plain parameters in the query.
 
    .. warning::
 
@@ -427,8 +430,7 @@ Starting the flow
       ``acr_values``, ``claims``, ``prompt``, ``ui_locales`` or
       ``signRequest``). :func:`authorization_url` and :func:`begin` raise
       ``ValueError`` if ``extra`` repeats them next to a request object.
-      :func:`begin` with ``request_object_key`` and these arguments sends the
-      minimal query. ``sign_request`` is attacker-influenced
+      :func:`begin` with ``request_object_key`` sends the minimal query. ``sign_request`` is attacker-influenced
       data for OP integrators that render it; the OP must cap its size.
 
    .. versionchanged:: 0.7.0

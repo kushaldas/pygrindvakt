@@ -1067,8 +1067,8 @@ fn json_object_param(
 /// signed object can be read by an OP that prefers the unsigned copy, which
 /// then applies a weaker value (for example `max_age`, `acr_values`, `claims`,
 /// `prompt`, `ui_locales`, `signRequest`). Only `authorization_url`, and
-/// `begin` without JAR arguments, still send the plain parameters in the
-/// query, so an OP must take them from the request object only. `sign_request` is attacker-influenced
+/// `begin` without `request_object_key`, still send the plain parameters in
+/// the query, so an OP must take them from the request object only. `sign_request` is attacker-influenced
 /// data for an OP that renders it: the OP must cap its size.
 #[pyfunction]
 #[pyo3(signature = (provider, client, key, state, nonce, code_challenge = None, *, redirect_uri = None, claims = None, prompt = None, ui_locales = None, acr_values = None, max_age = None, sign_request = None))]
@@ -1175,20 +1175,22 @@ fn minimal_jar_query(url: &str, endpoint: &str) -> PyResult<String> {
 ///
 /// Public clients (`auth_method="none"`) cannot disable PKCE: `pkce=False`
 /// raises `ConfigError`. When `request_object_key` is given, a signed
-/// request object (RFC 9101) is added as `extra["request"]`.
+/// request object (RFC 9101) is added as `request`.
 ///
 /// The keyword-only `claims`, `prompt`, `ui_locales`, `acr_values`, `max_age`
 /// and `sign_request` take the same values as `signed_request_object` and
 /// need `request_object_key` (otherwise `ValueError`). They are signed into
-/// the request object only. When any is given, the query is reduced to the
-/// RFC 9101 section 3 minimum: `client_id`, `response_type`, `request`, plus
-/// any `extra` entries and parameters already on the authorization endpoint.
-/// `redirect_uri`, `scope`, `state`, `nonce` and the PKCE challenge travel
-/// inside the signed object. Without them the query is unchanged.
-/// With any of them the plain `redirect_uri`, `scope`, `state`, `nonce` and
-/// PKCE parameters are NOT sent, so the OP must support request objects
-/// (`request_parameter_supported`, reading parameters from the request
-/// object). Do not use them with an OP that ignores `request`.
+/// the request object only. Whenever `request_object_key` is given (with or
+/// without those arguments), the query is reduced to the RFC 9101 section 3
+/// minimum: `client_id`, `response_type`, `request`, plus any `extra` entries
+/// and parameters already on the authorization endpoint. `redirect_uri`,
+/// `scope`, `state`, `nonce` and the PKCE challenge travel inside the signed
+/// object only. Without `request_object_key` the query is unchanged.
+/// With `request_object_key` the plain `redirect_uri`, `scope`, `state`,
+/// `nonce` and PKCE parameters are NOT sent, so the OP must support request
+/// objects (`request_parameter_supported`, reading parameters from the
+/// request object). Do not use it with an OP that ignores `request`; use
+/// `authorization_url` with `extra={"request": jar}` for the full-query shape.
 /// With a request object attached, `extra` must not carry any of those
 /// parameters (or `signRequest`, `https://id.oidc.se/param/signRequest`):
 /// `ValueError`, since the unsigned copy could override the signed one.
@@ -1276,7 +1278,7 @@ fn begin<'py>(
         &extra_refs,
     )
     .map_err(err)?;
-    let url = if has_jar_params {
+    let url = if request_object_key.is_some() {
         minimal_jar_query(&url, &provider.inner.authorization_endpoint)?
     } else {
         url

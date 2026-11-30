@@ -230,7 +230,7 @@ def signed_request_object(
     the endpoint query itself counts as attached: signed-parameter names are
     then refused in ``extra`` (``ValueError``) and in the endpoint query
     (``ConfigError``). Other endpoint pairs are not checked. ``begin`` with
-    these arguments and ``request_object_key`` sends the minimal query.
+    ``request_object_key`` sends the minimal query.
     ``sign_request`` is attacker-influenced data for an OP that renders it; the
     OP must cap its size.
 
@@ -272,24 +272,27 @@ def begin(
     """Start an authorization-code flow: fresh ``state``, ``nonce`` and PKCE.
 
     With ``request_object_key`` a signed request object (RFC 9101) carrying the
-    same ``state``, ``nonce`` and ``code_challenge`` is added as ``request``.
+    same ``state``, ``nonce`` and ``code_challenge`` is added as ``request``,
+    and the query is reduced to the minimum (see below).
 
     The keyword arguments ``claims``, ``prompt``, ``ui_locales``,
     ``acr_values``, ``max_age`` and ``sign_request`` take the same values as
     for :func:`signed_request_object` (``claims`` and ``sign_request`` must be
     ``dict``, else ``TypeError``; a negative ``max_age`` raises
     ``OverflowError``). They need ``request_object_key``, else ``ValueError``.
-    They are signed into the request object only. When any is given, the query
-    is reduced to the RFC 9101 section 3 minimum: ``client_id``,
-    ``response_type`` and ``request``, plus any ``extra`` entries and
-    parameters already on the authorization endpoint. ``redirect_uri``,
-    ``scope``, ``state``, ``nonce`` and the PKCE challenge are then only in the
-    signed object. Without them the query is unchanged (full plain query plus
-    ``request``). With any of them the plain ``redirect_uri``, ``scope``,
-    ``state``, ``nonce`` and PKCE parameters are NOT sent, so the OP must
-    support request objects (``request_parameter_supported``, reading
-    parameters from the request object); do not use them with an OP that
-    ignores ``request``.
+    They are signed into the request object only. Whenever ``request_object_key``
+    is given (with or without those arguments), the query is reduced to the
+    RFC 9101 section 3 minimum: ``client_id``, ``response_type`` and
+    ``request``, plus any ``extra`` entries and parameters already on the
+    authorization endpoint. ``redirect_uri``, ``scope``, ``state``, ``nonce``
+    and the PKCE challenge are then only in the signed object. Without
+    ``request_object_key`` the query is unchanged (full plain query). With
+    ``request_object_key`` the plain ``redirect_uri``, ``scope``, ``state``,
+    ``nonce`` and PKCE parameters are NOT sent, so the OP must support request
+    objects (``request_parameter_supported``, reading parameters from the
+    request object); do not use it with an OP that ignores ``request``. For the
+    full-query shape use :func:`authorization_url` with
+    ``extra={"request": jar}``.
 
     With a request object attached (``request_object_key``,
     ``request`` / ``request_uri`` in ``extra``, or ``request`` / ``request_uri``

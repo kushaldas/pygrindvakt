@@ -590,6 +590,7 @@ def test_begin_with_request_object(prov, rpc, rp_key):
     url, *_ = rp.begin(prov, rpc, request_object_key=rp_key)
     q = parse_qs(urlsplit(url).query)
     assert q["request"][0].count(".") == 2
+    assert set(q) == {"client_id", "response_type", "request"}
 
 
 def test_begin_then_exchange_code_flow(op, http, prov, rpc):
@@ -4056,11 +4057,34 @@ def test_begin_signed_params_without_pkce(prov, rpc, rp_key):
     assert set(q) == {"client_id", "response_type", "request"}
 
 
-def test_begin_request_object_without_params_keeps_full_query(prov, rpc, rp_key):
-    _, q, claims = _begin_jar(prov, rpc, rp_key)
-    assert {"redirect_uri", "scope", "state", "nonce", "code_challenge", "request"} <= set(q)
+def test_begin_request_object_without_params_sends_minimal_query(prov, rpc, rp_key):
+    res, q, claims = _begin_jar(prov, rpc, rp_key)
+    assert set(q) == {"client_id", "response_type", "request"}
     for name in ("claims", "prompt", "ui_locales", "acr_values", "max_age"):
         assert name not in claims
+    assert claims["state"] == res.state
+    assert claims["nonce"] == res.nonce
+    assert claims["code_challenge"] == pkce.s256_challenge(res.code_verifier)
+    assert claims["redirect_uri"] == REDIRECT_URI
+
+
+def test_begin_request_object_alone_keeps_extra(prov, rpc, rp_key):
+    _, q, _ = _begin_jar(prov, rpc, rp_key, extra={"login_hint": "x"})
+    assert set(q) == {"client_id", "response_type", "request", "login_hint"}
+    assert q["login_hint"] == ["x"]
+
+
+def test_begin_request_object_alone_keeps_endpoint_pairs(rpc, rp_key):
+    p = rp.ProviderInfo(ISSUER, f"{ISSUER}/authorize?foo=1", f"{ISSUER}/token")
+    q = parse_qs(urlsplit(rp.begin(p, rpc, request_object_key=rp_key).url).query)
+    assert set(q) == {"foo", "client_id", "response_type", "request"}
+    assert q["foo"] == ["1"]
+
+
+def test_begin_without_request_object_key_keeps_full_query(prov, rpc):
+    q = parse_qs(urlsplit(rp.begin(prov, rpc).url).query)
+    assert {"redirect_uri", "scope", "state", "nonce", "code_challenge", "code_challenge_method"} <= set(q)
+    assert "request" not in q
 
 
 @pytest.mark.parametrize("kw", ["claims", "sign_request"])

@@ -41,7 +41,7 @@ adopting a change made in `grindvakt` / `jose-rs` and surfacing it to Python.
   nonce and PKCE challenge, and the query is reduced to `client_id`,
   `response_type` and `request` (plus `extra`), per RFC 9101 section 3. They
   need `request_object_key` (`ValueError` otherwise). `begin` is unchanged
-  when none is given.
+  without `request_object_key`.
 - `Provider.consume_request_id(client_id, jti, expiry)`: OP-side one-time use
   of a verified request object `jti`. Raises `OAuthError` `invalid_request`
   (empty or over-512-byte `jti`, past `expiry`, or `expiry` more than 900 s
@@ -50,6 +50,15 @@ adopting a change made in `grindvakt` / `jose-rs` and surfacing it to Python.
 
 ### Changed
 
+- `rp.begin(request_object_key=...)` now sends only `client_id`,
+  `response_type` and `request` in the query (plus `extra` and the endpoint's
+  own query pairs), per RFC 9101 section 3, with or without JAR arguments.
+  0.6.0 sent the full plain query beside `request`. The OP must read
+  `redirect_uri`, `scope`, `state`, `nonce` and PKCE from the request object;
+  OPs that ignore request objects will break. Migration: use
+  `authorization_url(..., extra={"request": jar})` for the old full-query
+  shape, or build the URL yourself. `begin` without `request_object_key` is
+  unchanged.
 - `rp.authorization_url` and `rp.begin` now raise `ValueError` (`ConfigError`
   for endpoint query collisions) for call shapes that worked in 0.6.0, for
   example `extra={"request": jar, "acr_values": ...}`, `request` together with
